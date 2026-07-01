@@ -1,0 +1,19 @@
+# Secrets
+.env
+credentials.json
+token.json
+
+# Python
+__pycache__/
+*.pyc
+
+# Virtual Environment
+venv/
+
+# Logs
+outputs/*.txt
+outputs/*.json
+
+# OS
+.DS_Store
+Thumbs.db
