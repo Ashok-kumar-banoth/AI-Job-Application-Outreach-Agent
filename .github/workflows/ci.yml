@@ -1,0 +1,35 @@
+name: Reproducible outreach evaluation
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ['3.11']
+    runs-on: ${{ matrix.os }}
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      PYTHONHASHSEED: '42'
+      LANGSMITH_TRACING: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: python -m pip install -r requirements-semantic.txt
+      - run: python -m pytest -q
+      - run: python -m outreach.benchmark --compare results/linux_offline.json --output results/ci_offline.json
+      - run: python -m outreach.download_model --directory models/minilm
+      - run: python -m outreach.benchmark --model-dir models/minilm --compare results/linux_dense.json --output results/ci_dense.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-${{ matrix.os }}-py${{ matrix.python }}
+          path: results/ci_*.json
