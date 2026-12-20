@@ -1,0 +1,53 @@
+name: Verify and publish reviewed outreach upgrade
+on:
+  push:
+    branches: [delivery/verified-outreach]
+    paths: ['.github/workflows/publish.yml']
+permissions:
+  contents: write
+jobs:
+  verify-windows-and-publish:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      PYTHONHASHSEED: '42'
+      LANGSMITH_TRACING: 'false'
+      LANGCHAIN_TRACING_V2: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify bundle and exact original commit
+        shell: pwsh
+        run: |
+          git bundle verify upgrade.bundle
+          if ($LASTEXITCODE -ne 0) { throw 'Invalid bundle' }
+          git fetch upgrade.bundle refs/heads/upgrade/evidence-driven-outreach
+          if ($LASTEXITCODE -ne 0) { throw 'Bundle fetch failed' }
+          if ((git rev-parse FETCH_HEAD).Trim() -ne 'f37547375dc1d6bcff69d2dbc732e81a923578a6') { throw 'Unexpected upgrade' }
+          git checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Checkout failed' }
+      - run: python -m pip install -r requirements-semantic.txt
+      - run: python -m pytest -q
+      - run: python -m outreach.benchmark --compare results/linux_offline.json --output results/windows_offline.json
+      - run: python -m outreach.download_model --directory models/minilm
+      - run: python -m outreach.benchmark --model-dir models/minilm --compare results/linux_dense.json --output results/windows_dense.json
+      - run: python -m outreach.faults --output results/windows_faults.json
+      - name: Verify identical fault outcomes and publish upgrade branch
+        shell: pwsh
+        run: |
+          if ((Get-Content results/faults.json -Raw).Replace([string][char]13, '').Trim() -ne (Get-Content results/windows_faults.json -Raw).Replace([string][char]13, '').Trim()) { throw 'Fault reproduction mismatch' }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add results/windows_offline.json results/windows_dense.json results/windows_faults.json
+          if ($LASTEXITCODE -ne 0) { throw 'Stage failed' }
+          git commit -m 'Record independently reproduced Windows benchmark results'
+          if ($LASTEXITCODE -ne 0) { throw 'Commit failed' }
+          git push origin HEAD:refs/heads/upgrade/evidence-driven-outreach
+          if ($LASTEXITCODE -ne 0) { throw 'Push failed; no force push will be attempted' }
