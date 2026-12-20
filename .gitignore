@@ -1,19 +1,23 @@
-# Secrets
 .env
-credentials.json
-token.json
-
-# Python
+.env.*
+!.env.example
+credentials*.json
+token*.json
+*.pem
+*.key
 __pycache__/
 *.pyc
-
-# Virtual Environment
+.pytest_cache/
+.venv/
 venv/
-
-# Logs
-outputs/*.txt
-outputs/*.json
-
-# OS
-.DS_Store
-Thumbs.db
+outputs/
+resumes/
+private/
+models/
+*.sqlite
+*.sqlite3
+*.db
+*.pdf
+*.eml
+results/local_*.json
+results/ci_*.json

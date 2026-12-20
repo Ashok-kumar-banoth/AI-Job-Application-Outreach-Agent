@@ -1,0 +1,88 @@
+{
+  "rows": [
+    {
+      "scenario": "normal",
+      "mode": "single",
+      "status": "awaiting_approval",
+      "selector_calls": 1
+    },
+    {
+      "scenario": "normal",
+      "mode": "graph",
+      "status": "awaiting_approval",
+      "selector_calls": 1
+    },
+    {
+      "scenario": "transient_timeout",
+      "mode": "single",
+      "status": "abstain",
+      "selector_calls": 1
+    },
+    {
+      "scenario": "transient_timeout",
+      "mode": "graph",
+      "status": "awaiting_approval",
+      "selector_calls": 2
+    },
+    {
+      "scenario": "transient_unsupported",
+      "mode": "single",
+      "status": "abstain",
+      "selector_calls": 1
+    },
+    {
+      "scenario": "transient_unsupported",
+      "mode": "graph",
+      "status": "awaiting_approval",
+      "selector_calls": 2
+    },
+    {
+      "scenario": "transient_malformed",
+      "mode": "single",
+      "status": "abstain",
+      "selector_calls": 1
+    },
+    {
+      "scenario": "transient_malformed",
+      "mode": "graph",
+      "status": "awaiting_approval",
+      "selector_calls": 2
+    },
+    {
+      "scenario": "permanent_timeout",
+      "mode": "single",
+      "status": "abstain",
+      "selector_calls": 1
+    },
+    {
+      "scenario": "permanent_timeout",
+      "mode": "graph",
+      "status": "abstain",
+      "selector_calls": 3
+    },
+    {
+      "scenario": "permanent_unsupported",
+      "mode": "single",
+      "status": "abstain",
+      "selector_calls": 1
+    },
+    {
+      "scenario": "permanent_unsupported",
+      "mode": "graph",
+      "status": "abstain",
+      "selector_calls": 3
+    }
+  ],
+  "expected": {
+    "normal": "awaiting_approval",
+    "transient_timeout": "awaiting_approval",
+    "transient_unsupported": "awaiting_approval",
+    "transient_malformed": "awaiting_approval",
+    "permanent_timeout": "abstain",
+    "permanent_unsupported": "abstain"
+  },
+  "ready_counts": {
+    "single": 1,
+    "graph": 4
+  }
+}

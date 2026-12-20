@@ -1,183 +1,65 @@
-"""
-app.py
-
-Main entry point for the
-AI Job Application & Outreach Agent.
-"""
-
-from graph_builder import build_graph
-
-from utils import (
-    print_header,
-    create_output_directory,
-    print_success,
-    print_error,
-    Timer,
-    print_workflow_summary,
-)
-
+"""Safe local CLI. No sending or network calls unless explicitly requested."""
+import argparse, json, os
+from pathlib import Path
+from outreach.evidence import extract_candidate,extract_job,review_candidate,read_pages
+from outreach.ranking import rank
+from outreach.drafting import build_graph,groq_selector
+from outreach.delivery import Envelope,Ledger,MockTransport,GmailTransport
+from outreach.benchmark import load_fixture
 
 def main():
-
-    # --------------------------------------------------
-    # Setup
-    # --------------------------------------------------
-
-    create_output_directory()
-
-    print_header()
-
-    timer = Timer()
-    timer.start()
-
-    print("\n========== USER INPUT ==========\n")
-
-    company = input("Company Name: ").strip()
-
-    role = input("Role: ").strip()
-
-    recruiter_name = input("Recruiter Name: ").strip()
-
-    recruiter_email = input("Recruiter Email: ").strip()
-
-    user_name = input("Your Name: ").strip()
-
-    resume_path = input("Resume PDF Path: ").strip()
-
-    print("\nPaste the complete Job Description.")
-    print("Type END on a new line when finished.\n")
-
-    lines = []
-
-    while True:
-
-        line = input()
-
-        if line.strip().upper() == "END":
-            break
-
-        lines.append(line)
-
-    job_description = "\n".join(lines)
-
-    context = input("\nAdditional Context (Optional): ").strip()
-
-    # --------------------------------------------------
-    # Initial State
-    # --------------------------------------------------
-
-    initial_state = {
-
-        # User Input
-        "company_name": company,
-        "role": role,
-        "recruiter_name": recruiter_name,
-        "recruiter_email": recruiter_email,
-        "user_name": user_name,
-
-        "resume_path": resume_path,
-        "job_description": job_description,
-        "context": context,
-
-        # Resume Parsing
-        "resume_text": "",
-
-        # Company Research
-        "company_summary": "",
-
-        # Skill Matching
-        "skill_analysis": "",
-
-        # Email
-        "subject": "",
-        "email_body": "",
-
-        # Review
-        "review_status": "",
-        "review_feedback": "",
-        "email_score": 0.0,
-
-        # Workflow
-        "iterations": 0,
-
-        # Sending
-        "send_status": "",
-
-        # Logging
-        "timestamp": "",
-    }
-
-    graph = build_graph()
-
-    print("\n" + "=" * 60)
-    print("Starting AI Workflow...")
-    print("=" * 60)
-
-    try:
-
-        final_state = graph.invoke(initial_state)
-
-    except Exception as e:
-
-        timer.stop()
-
-        print_error(str(e))
-
-        return
-
-    timer.stop()
-
-    print_success("Workflow Completed Successfully")
-
-    # --------------------------------------------------
-    # Email
-    # --------------------------------------------------
-
-    print("\n" + "=" * 60)
-    print("FINAL EMAIL")
-    print("=" * 60)
-
-    print("\nSubject:\n")
-
-    print(final_state["subject"])
-
-    print("\nBody:\n")
-
-    print(final_state["email_body"])
-
-    # --------------------------------------------------
-    # Company Research
-    # --------------------------------------------------
-
-    print("\n" + "=" * 60)
-    print("COMPANY RESEARCH")
-    print("=" * 60)
-
-    print()
-
-    print(final_state["company_summary"])
-
-    # --------------------------------------------------
-    # Skill Match
-    # --------------------------------------------------
-
-    print("\n" + "=" * 60)
-    print("SKILL MATCH ANALYSIS")
-    print("=" * 60)
-
-    print()
-
-    print(final_state["skill_analysis"])
-
-    # --------------------------------------------------
-    # Summary
-    # --------------------------------------------------
-
-    print_workflow_summary(
-        final_state,
-        timer.duration(),
-    )
-
-
-if __name__ == "__main__":
-    main()
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--resume",type=Path);parser.add_argument("--name");parser.add_argument("--jobs",type=Path)
+    parser.add_argument("--model-dir",type=Path);parser.add_argument("--groq-model");parser.add_argument("--gmail-token",type=Path)
+    parser.add_argument("--ledger",type=Path,default=Path("private/outreach.sqlite"))
+    parser.add_argument("--suppress");args=parser.parse_args()
+    if args.suppress:
+        Ledger(args.ledger).suppress(args.suppress);print("Suppression recorded.");return
+    if args.resume:
+        if not args.name or not args.jobs: parser.error("Provide --name and --jobs with --resume")
+        pages=read_pages(args.resume)
+        original=extract_candidate("local",args.name,pages)
+        for i,e in enumerate(original.evidence,1): print(i,e.quote)
+        selection=input("Select evidence numbers separated by spaces (blank cancels): ").strip()
+        if not selection:return
+        try: accepted={original.evidence[int(i)-1].id for i in selection.split() if 1<=int(i)<=len(original.evidence)}
+        except (ValueError,IndexError): parser.error("Invalid evidence selection")
+        candidate=review_candidate(original,pages,accepted)
+        jobs=[extract_job(j["id"],j["company"],j["title"],j["description"]) for j in json.loads(args.jobs.read_text(encoding="utf-8"))]
+    else:
+        candidates,jobs=load_fixture();candidate=candidates[0][0]
+        if args.gmail_token:parser.error("Real sending is unavailable for synthetic demo")
+    encoder=None
+    if args.model_dir:
+        from outreach.semantic import encoder as make_encoder
+        encoder=make_encoder(args.model_dir)
+    rankings=rank(candidate,jobs,encoder)
+    for row in rankings["dense" if encoder else "bm25"][:5]:
+        print(json.dumps(row,ensure_ascii=False))
+    selected=input("Enter one job ID to draft (blank cancels): ").strip()
+    if not selected:return
+    job=next((j for j in jobs if j.id==selected),None)
+    if job is None:parser.error("Unknown job")
+    if args.groq_model:
+        if input("Transmit reviewed role-related excerpts to Groq? Type YES: ")!="YES":return
+        key=os.environ.get("GROQ_API_KEY")
+        if not key:parser.error("Set GROQ_API_KEY locally")
+        graph=build_graph(groq_selector(key,args.groq_model))
+    else:graph=build_graph()
+    final=graph.invoke({"candidate":candidate,"job":job})
+    if final["status"]!="awaiting_approval":print("Abstained.");return
+    draft=final["draft"];print(draft.subject+"\n\n"+draft.body)
+    recipient=input("Explicitly permitted recipient email (blank cancels): ").strip()
+    if not recipient:return
+    mode="gmail" if args.gmail_token else "mock"
+    if mode=="mock" and not recipient.endswith(".invalid"):parser.error("Use a synthetic .invalid address for mock mode")
+    attachment=args.resume.read_bytes() if args.resume and args.resume.suffix.lower()==".pdf" else b""
+    envelope=Envelope(recipient,draft.subject,draft.body,attachment)
+    print(f"Recipient: {recipient}\nMode: {mode}\nAttachment: {len(attachment)} bytes")
+    permitted=input("Confirm that recipient expects or permits this application (YES): ")=="YES"
+    expected=f"APPROVE {mode} {envelope.digest()}"
+    confirmation=input(f"Type exactly {expected} to approve: ")
+    ledger=Ledger(args.ledger);token=ledger.approve(candidate,job,draft,envelope,mode,confirmation,recipient_expected_contact=permitted)
+    transport=GmailTransport.from_token(args.gmail_token) if args.gmail_token else MockTransport()
+    print(ledger.dispatch(envelope,token,transport))
+if __name__=="__main__":main()
