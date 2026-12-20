@@ -39,15 +39,25 @@ jobs:
       - run: python -m outreach.download_model --directory models/minilm
       - run: python -m outreach.benchmark --model-dir models/minilm --compare results/linux_dense.json --output results/windows_dense.json
       - run: python -m outreach.faults --output results/windows_faults.json
-      - name: Verify identical fault outcomes and publish upgrade branch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-verified-reports
+          path: results/windows_*.json
+      - name: Verify identical fault outcomes and publish source (CI file added separately by repository owner)
         shell: pwsh
         run: |
           if ((Get-Content results/faults.json -Raw).Replace([string][char]13, '').Trim() -ne (Get-Content results/windows_faults.json -Raw).Replace([string][char]13, '').Trim()) { throw 'Fault reproduction mismatch' }
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # The Actions token may write normal source, but cannot create workflows.
+          # Publish a source-only commit; add the reviewed CI file using GitHub's editor.
+          git reset --soft baea1ec214f4c23e82e9f8dbaa645ba7e3482dd4
+          if ($LASTEXITCODE -ne 0) { throw 'Reset failed' }
+          git rm --cached .github/workflows/ci.yml
+          if ($LASTEXITCODE -ne 0) { throw 'Workflow exclusion failed' }
           git add results/windows_offline.json results/windows_dense.json results/windows_faults.json
           if ($LASTEXITCODE -ne 0) { throw 'Stage failed' }
-          git commit -m 'Record independently reproduced Windows benchmark results'
+          git commit -m 'Build evidence-driven outreach and record independently reproduced Windows benchmarks'
           if ($LASTEXITCODE -ne 0) { throw 'Commit failed' }
           git push origin HEAD:refs/heads/upgrade/evidence-driven-outreach
           if ($LASTEXITCODE -ne 0) { throw 'Push failed; no force push will be attempted' }
