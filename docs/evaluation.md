@@ -13,15 +13,20 @@ Fixture SHA-256: `400cea770ddc481858092d8e63b642af91a8a51d123578094f3705f894811e
 | dense | 0.700 | 1.000 | 1.000 | 0.983 |
 | hybrid | 0.700 | 1.000 | 1.000 | 0.961 |
 | hybrid_dense | 0.700 | 1.000 | 1.000 | 0.979 |
-| hybrid_no_lexical | 0.650 | 0.950 | 1.000 | 0.966 |
+| hybrid_no_lexical | 0.700 | 1.000 | 1.000 | 0.988 |
 | hybrid_no_lsa | 0.700 | 1.000 | 1.000 | 0.968 |
 | hybrid_no_skill | 0.650 | 0.875 | 1.000 | 0.900 |
 | lsa | 0.650 | 0.950 | 0.875 | 0.895 |
 | overlap | 0.700 | 1.000 | 1.000 | 0.977 |
 | tfidf | 0.600 | 0.812 | 1.000 | 0.836 |
-| weighted | 0.650 | 0.950 | 1.000 | 0.958 |
+| weighted | 0.700 | 1.000 | 1.000 | 0.980 |
 
-Dev selected BM25 (offline nDCG 0.957) and MiniLM dense (0.964). On test, dense and overlap both retrieve all strong matches at five, while dense marginally improves graded ordering. Hybrid does not beat dense. Removing lexical from LSA fusion reduces recall; removing skill channel also reduces recall. Small differences should not be generalized. Median total ranking pass across all methods per candidate, after model load: 7.13 ms offline versus 228.81 ms including dense; machine-specific, n=8, not standalone model latency.
+Refreshed for the recruitment-dashboard upgrade (expanded skills and inline priority parsing).
+Dev still selects BM25 (offline nDCG 0.957) and MiniLM dense (0.964).
+On the small held-out set, dense, weighted, overlap and several hybrid methods retrieve all strong matches at five.
+The no-lexical ablation reaches 0.988 nDCG@5, but this is a held-out observation, not a new tuned default.
+Median total ranking pass across all methods after model load: 9.05 ms offline versus 259.86 ms including dense; machine-specific, n=8.
+The committed `windows_*.json` files are historical pre-upgrade reports; the current CI compares against the refreshed Linux reports.
 
 ## Draft and fault evaluation
 25 strong-match pairs. Naive selector takes first two reviewed excerpts irrespective of role: 11 of 50 were not skill-aligned. Constrained selection: 0 of 48 were not skill-aligned; 25/25 reach awaiting_approval. This is a deterministic role alignment proxy (the same canonical vocabulary determines alignment); not human-rated quality, factual accuracy, unsupported experience rate, or a comparison against the historical LLM. Original LLM, live Groq, token consumption, cost and subjective tone not measured. No emails sent.
